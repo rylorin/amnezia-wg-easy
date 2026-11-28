@@ -27,36 +27,26 @@ const WG_DEFAULT_DNS = typeof process.env.WG_DEFAULT_DNS === 'string' ? process.
 const WG_ALLOWED_IPS = process.env.WG_ALLOWED_IPS || '0.0.0.0/0, ::/0';
 const WG_INTERFACE = process.env.WG_INTERFACE || 'wg0';
 
-const WG_PRE_UP = process.env.WG_PRE_UP || '';
-const WG_POST_UP =
-  process.env.WG_POST_UP ||
+const WG_PRE_UP = (process.env.WG_PRE_UP || '').replace(/\n/g, ' ').trim();
+const WG_POST_UP = (process.env.WG_POST_UP ||
   `
 iptables -t nat -A POSTROUTING -s ${WG_DEFAULT_ADDRESS.replace('x', '0')}/24 -o ${WG_DEVICE} -j MASQUERADE;
 iptables -A INPUT -p udp -m udp --dport ${WG_PORT} -j ACCEPT;
 iptables -A FORWARD -i ${WG_INTERFACE} -j ACCEPT;
 iptables -A FORWARD -o ${WG_INTERFACE} -j ACCEPT;
-` +
-    `
-ip6tables -A FORWARD -i ${WG_INTERFACE} -j ACCEPT; 
+ip6tables -A FORWARD -i ${WG_INTERFACE} -j ACCEPT;
 ip6tables -A FORWARD -o ${WG_INTERFACE} -j ACCEPT;
-`
-      .split('\n')
-      .join(' ');
-const WG_PRE_DOWN = process.env.WG_PRE_DOWN || '';
-const WG_POST_DOWN =
-  process.env.WG_POST_DOWN ||
+`).replace(/\n/g, ' ').trim();
+const WG_PRE_DOWN = (process.env.WG_PRE_DOWN || '').replace(/\n/g, ' ').trim();
+const WG_POST_DOWN = (process.env.WG_POST_DOWN ||
   `
 iptables -t nat -D POSTROUTING -s ${WG_DEFAULT_ADDRESS.replace('x', '0')}/24 -o ${WG_DEVICE} -j MASQUERADE;
 iptables -D INPUT -p udp -m udp --dport ${WG_PORT} -j ACCEPT;
 iptables -D FORWARD -i ${WG_INTERFACE} -j ACCEPT;
 iptables -D FORWARD -o ${WG_INTERFACE} -j ACCEPT;
-` +
-    `
 ip6tables -D FORWARD -i ${WG_INTERFACE} -j ACCEPT;
 ip6tables -D FORWARD -o ${WG_INTERFACE} -j ACCEPT;
-`
-      .split('\n')
-      .join(' ');
+`).replace(/\n/g, ' ').trim();
 
 const UI_TRAFFIC_STATS = process.env.UI_TRAFFIC_STATS || 'false';
 const UI_CHART_TYPE = process.env.UI_CHART_TYPE || 0;
