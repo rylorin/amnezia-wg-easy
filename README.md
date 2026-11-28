@@ -231,7 +231,7 @@ This is a sample setup of the Docker container with IP v6 support.
 ```bash
 #!/bin/bash
 set -e
-set -x
+# set -x
 
 CONTAINER=amnezia-wg-easy
 HTTP_PORT=8080
@@ -247,9 +247,6 @@ IPV6_TUNNEL_SUBNET='fddd:2c4:2c4:2c4::/64'
 IPV6_TRANS_NET='amnezia_ipv6'
 IPV6_TRANS_SUBNET='fd00:dead:beef::/64'
 IPV6_TRANS_GW='fd00:dead:beef::1'
-
-WG_POST_UP="iptables -t nat -A POSTROUTING -s 10.8.0.0/24 -o eth+ -j MASQUERADE; iptables -A INPUT -p udp -m udp --dport ${WG_PORT} -j ACCEPT; iptables -A FORWARD -i ${WG_INTERFACE} -j ACCEPT; iptables -A FORWARD -o ${WG_INTERFACE} -j ACCEPT; ip6tables -A FORWARD -i ${WG_INTERFACE} -j ACCEPT; ip6tables -A FORWARD -o ${WG_INTERFACE} -j ACCEPT"
-WG_POST_DOWN="iptables -t nat -D POSTROUTING -s 10.8.0.0/24 -o eth+ -j MASQUERADE; iptables -D INPUT -p udp -m udp --dport ${WG_PORT} -j ACCEPT; iptables -D FORWARD -i ${WG_INTERFACE} -j ACCEPT; iptables -D FORWARD -o ${WG_INTERFACE} -j ACCEPT; ip6tables -D FORWARD -i ${WG_INTERFACE} -j ACCEPT; ip6tables -D FORWARD -o ${WG_INTERFACE} -j ACCEPT"
 
 # --- Réseau de transport IPv6 -------------------------------------------------
 if ! docker network inspect "${IPV6_TRANS_NET}" >/dev/null 2>&1; then
@@ -282,23 +279,13 @@ docker run -d \
     --sysctl net.ipv6.conf.all.forwarding=1 \
     --sysctl net.ipv4.conf.all.src_valid_mark=1 \
     --restart unless-stopped \
-    --health-cmd 'ip link show "${WG_INTERFACE}" >/dev/null 2>&1 && wget -q --spider "http://127.0.0.1:${HTTP_PORT}/"' \
-    --health-interval 30s \
-    --health-timeout 5s \
-    --health-retries 3 \
-    --health-start-period 15s \
     --label "traefik.enable=true" \
     --label "traefik.docker.network=system_dmz_network" \
-    --label "traefik.http.routers.amnezia.rule=Host(\`amnezia.lorin.top\`)" \
     --label "traefik.http.routers.amnezia.entrypoints=websecure" \
     --label "traefik.http.routers.amnezia.tls.certresolver=letsencrypt" \
     --label "traefik.http.routers.amnezia.middlewares=authelia@swarm" \
     --label "traefik.http.services.amnezia.loadbalancer.server.port=8080" \
-    rylorin/amnezia-wg-easy:latest \
-#   -p "10.0.4.0:${PORT}:${PORT}/tcp" \
-#   -e "DEBUG=Server,Server:*,WireGuard" \
-#    -e "WG_POST_UP=${WG_POST_UP}" \
-#    -e "WG_POST_DOWN=${WG_POST_DOWN}" \
+    rylorin/amnezia-wg-easy:latest
 
 # Le container doit avoir une interface IPv6 joignable par le host.
 docker network connect "${IPV6_TRANS_NET}" "${CONTAINER}"
