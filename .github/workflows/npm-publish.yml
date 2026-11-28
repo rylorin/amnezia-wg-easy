@@ -7,10 +7,12 @@ on:
     branches:
       - 'master'
     paths-ignore:
+      - '.github/workflows/deploy-dockerhub.yml'
+      - '.github/workflows/deploy.yml'
+      - '.github/workflows/qc.yml'
       - 'README.md'
       - 'LICENSE'
-      - '.github/workflows/deploy-dockerhub.yml'
-      - '.github/workflows/qc.yml'
+      - 'Dockerfile'
 
 jobs:
   build-and-publish:
@@ -26,7 +28,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v6
         with:
-          node-version: '24'
+          node-version: 22
           registry-url: 'https://registry.npmjs.org'
 
       - name: Enable Corepack

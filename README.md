@@ -9,14 +9,14 @@ A web admin interface for AmneziaWG — install the npm package on any OS to man
 
 You have found the easiest way to install & manage WireGuard on any Linux host!
 
-Built on [amnezia-wg-easy](https://github.com/w0rng/amnezia-wg-easy), this image swaps the base to `amneziavpn/amneziawg-go` and adds full AWG 2.0 obfuscation parameters (I1–I5, S3, S4) alongside the existing AWG 1.x fields (Jc, Jmin, Jmax, S1, S2, H1–H4).
+This image is based on `amneziavpn/amneziawg-go` and adds full AWG 2.0 obfuscation parameters (I1–I5, S3, S4) alongside the existing AWG 1.x fields (Jc, Jmin, Jmax, S1, S2, H1–H4).
 
 ## About this fork
 
 This fork redistributes `amnezia-wg-easy` as a **Node.js module** and modernizes its runtime dependencies.
 
 - **Node.js module distribution** — Published on npm as `@rylorin/amnezia-wg-easy`.
-  The application can be installed and run directly on any machine with Node.js >= 20, useful for example on an already existing Amnezia installation.
+  The application can be installed and run directly on any machine with Node.js >= 22, useful for example on an already existing Amnezia installation.
 
 - **Simplified Dockerfile** — Based on `amneziavpn/amneziawg-go:latest`, using `npx @rylorin/amnezia-wg-easy` to run the application inside the container, always downloading the latest release.
 
@@ -164,16 +164,18 @@ API routes are restricted to authenticated administration sessions. The browser 
 | ----------------------------- | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `WG_HOST`                     | —                         | Public IP or hostname of your VPN server. **Required.**                                                                                                                                                                                                                                                                |
 | `WG_INTERFACE`                | `wg0`                     | Kernel network interface name. Change this when running multiple instances on the same host to avoid conflicts (e.g. `awg1`). Also determines the session cookie name.                                                                                                                                                 |
-| `HTTP_PORT` (`PORT` legacy)   | `8080`                    | TCP port for the Web UI. (`PORT` is still accepted for compatibility.)                                                                                                                                                                                                                                                |
+| `HTTP_PORT` (`PORT` legacy)   | `8080`                    | TCP port for the Web UI. (`PORT` is still accepted for compatibility.)                                                                                                                                                                                                                                                 |
+| `AMNEZIA_WG_EASY_VERSION`     | —                         | Optional package version to load at container start (e.g. `0.0.20`). If unset, the latest published version is used. Only relevant to the Docker image, which fetches the package at runtime via `npx`.                                                                                                                |
 | `WG_PATH`                     | `/etc/amnezia/amneziawg/` | Directory path where config files are stored                                                                                                                                                                                                                                                                           |
 | `WEBUI_HOST`                  | `0.0.0.0`                 | IP address the Web UI binds to.                                                                                                                                                                                                                                                                                        |
 | `PASSWORD_HASH`               | —                         | Bcrypt hash for Web UI login. If unset, login is not required, but API routes still require a session cookie.                                                                                                                                                                                                          |
-| `WG_DEVICE`                   | `eth0`                    | Network interface traffic is masqueraded through.                                                                                                                                                                                                                                                                      |
+| `WG_DEVICE`                   | `eth+`                    | Network interface traffic is masqueraded through.                                                                                                                                                                                                                                                                      |
 | `WG_PORT`                     | `8443`                    | **VPN UDP port** — AmneziaWG listens on this port inside the container. Must match the right-hand side of your `ports` mapping (e.g. `"51820:51820/udp"`).                                                                                                                                                             |
 | `WG_CONFIG_PORT`              | `WG_PORT`                 | **Client endpoint port** — written into downloaded client `.conf` files as the `Endpoint` port. Only set this when a firewall or NAT translates the external port before it reaches the container. Example: external port `51825` mapped to internal `51820` → set `WG_CONFIG_PORT=51825`. If unset, equals `WG_PORT`. |
 | `WG_MTU`                      | —                         | MTU for clients.                                                                                                                                                                                                                                                                                                       |
 | `WG_PERSISTENT_KEEPALIVE`     | `0`                       | Keepalive interval in seconds (`0` = disabled).                                                                                                                                                                                                                                                                        |
 | `WG_DEFAULT_ADDRESS`          | `10.8.0.x`                | Client IP range.                                                                                                                                                                                                                                                                                                       |
+| `WG_IPV6_SUBNET`              | `auto`                    | IPv6 tunnel prefix: `auto`, `off`, or an explicit `/64` (see [IPv6 in the tunnel](#ipv6-in-the-tunnel)).                                                                                                                                                                                                               |
 | `WG_DEFAULT_DNS`              | `1.1.1.1`                 | DNS server pushed to clients.                                                                                                                                                                                                                                                                                          |
 | `WG_ALLOWED_IPS`              | `0.0.0.0/0, ::/0`         | Allowed IPs pushed to clients.                                                                                                                                                                                                                                                                                         |
 | `WG_PRE_UP`                   | —                         | Command run before the interface comes up.                                                                                                                                                                                                                                                                             |
@@ -209,6 +211,130 @@ API routes are restricted to authenticated administration sessions. The browser 
 | `S3`      | random  | Additional init packet junk size (bytes).     |
 | `S4`      | random  | Additional response packet junk size (bytes). |
 | `I1`–`I5` | random  | Initialization packet sizes (bytes, 1–1500).  |
+
+### IPv6 in the tunnel
+
+`WG_IPV6_SUBNET` controls IPv6 inside the tunnel:
+
+- `auto` (default) uses `fddd:2c4:2c4:2c4::/64` and enables dual-stack only when the container has an IPv6 default route with a non-link-local address, and can install the NAT66 rule. Otherwise the tunnel stays IPv4-only.
+- `off` forces IPv4-only.
+- Any other value is used as an explicit `/64` prefix; the operator is then responsible for routing/NAT on the Docker host.
+
+When enabled, the server and clients receive IPv6 addresses from the prefix (`::1` for the server, `::2`, `::3`, … for clients). Client configurations use one `Address` line per family and keep `::/0` in `AllowedIPs`, so IPv6 never bypasses the VPN.
+
+The AmneziaVPN macOS app has a known bug with combined IPv4/IPv6 `Address` lines ([issue #1630](https://github.com/amnezia-vpn/amnezia-client/issues/1630)); the generated one-line-per-family format avoids it, and the native AmneziaWG app works as well.
+
+#### Sample setup
+
+This is a sample setup of the Docker container with IP v6 support.
+
+```bash
+#!/bin/bash
+set -e
+set -x
+
+CONTAINER=amnezia-wg-easy
+HTTP_PORT=8080
+WG_INTERFACE=wg1
+WG_PORT=8443
+
+# IPv6 utilisé DANS le tunnel : serveur ::1, clients ::2, ::3, ...
+# On garde ::/0 côté client : tout l'IPv6 passe par le VPN.
+IPV6_TUNNEL_SUBNET='fddd:2c4:2c4:2c4::/64'
+
+# Réseau bridge IPv6-only utilisé pour transporter ce trafic jusqu'au host.
+# Évite de toucher aux interfaces Docker (eth0/eth1) dont IPv6 est désactivé.
+IPV6_TRANS_NET='amnezia_ipv6'
+IPV6_TRANS_SUBNET='fd00:dead:beef::/64'
+IPV6_TRANS_GW='fd00:dead:beef::1'
+
+WG_POST_UP="iptables -t nat -A POSTROUTING -s 10.8.0.0/24 -o eth+ -j MASQUERADE; iptables -A INPUT -p udp -m udp --dport ${WG_PORT} -j ACCEPT; iptables -A FORWARD -i ${WG_INTERFACE} -j ACCEPT; iptables -A FORWARD -o ${WG_INTERFACE} -j ACCEPT; ip6tables -A FORWARD -i ${WG_INTERFACE} -j ACCEPT; ip6tables -A FORWARD -o ${WG_INTERFACE} -j ACCEPT"
+WG_POST_DOWN="iptables -t nat -D POSTROUTING -s 10.8.0.0/24 -o eth+ -j MASQUERADE; iptables -D INPUT -p udp -m udp --dport ${WG_PORT} -j ACCEPT; iptables -D FORWARD -i ${WG_INTERFACE} -j ACCEPT; iptables -D FORWARD -o ${WG_INTERFACE} -j ACCEPT; ip6tables -D FORWARD -i ${WG_INTERFACE} -j ACCEPT; ip6tables -D FORWARD -o ${WG_INTERFACE} -j ACCEPT"
+
+# --- Réseau de transport IPv6 -------------------------------------------------
+if ! docker network inspect "${IPV6_TRANS_NET}" >/dev/null 2>&1; then
+    docker network create \
+        --ipv4=false \
+        --ipv6 \
+        --subnet "${IPV6_TRANS_SUBNET}" \
+        --gateway "${IPV6_TRANS_GW}" \
+        "${IPV6_TRANS_NET}"
+fi
+
+docker stop "${CONTAINER}" 2>/dev/null || true
+docker rm -f "${CONTAINER}" 2>/dev/null || true
+docker pull rylorin/amnezia-wg-easy:latest
+
+docker run -d \
+    --name "${CONTAINER}" \
+    --cap-add NET_ADMIN \
+    --cap-add SYS_MODULE \
+    -p 8443:8443/udp \
+    --network system_dmz_network \
+    -v amnezia_data:/etc/amnezia/amneziawg \
+    -e "HTTP_PORT=${HTTP_PORT}" \
+    -e "WG_HOST=$(hostname --fqdn)" \
+    -e "WG_INTERFACE=${WG_INTERFACE}" \
+    -e "WG_PATH=/etc/amnezia/amneziawg" \
+    -e "WG_IPV6_SUBNET=${IPV6_TUNNEL_SUBNET}" \
+    --device "/dev/net/tun:/dev/net/tun" \
+    --sysctl net.ipv4.ip_forward=1 \
+    --sysctl net.ipv6.conf.all.forwarding=1 \
+    --sysctl net.ipv4.conf.all.src_valid_mark=1 \
+    --restart unless-stopped \
+    --health-cmd 'ip link show "${WG_INTERFACE}" >/dev/null 2>&1 && wget -q --spider "http://127.0.0.1:${HTTP_PORT}/"' \
+    --health-interval 30s \
+    --health-timeout 5s \
+    --health-retries 3 \
+    --health-start-period 15s \
+    --label "traefik.enable=true" \
+    --label "traefik.docker.network=system_dmz_network" \
+    --label "traefik.http.routers.amnezia.rule=Host(\`amnezia.lorin.top\`)" \
+    --label "traefik.http.routers.amnezia.entrypoints=websecure" \
+    --label "traefik.http.routers.amnezia.tls.certresolver=letsencrypt" \
+    --label "traefik.http.routers.amnezia.middlewares=authelia@swarm" \
+    --label "traefik.http.services.amnezia.loadbalancer.server.port=8080" \
+    rylorin/amnezia-wg-easy:latest \
+#   -p "10.0.4.0:${PORT}:${PORT}/tcp" \
+#   -e "DEBUG=Server,Server:*,WireGuard" \
+#    -e "WG_POST_UP=${WG_POST_UP}" \
+#    -e "WG_POST_DOWN=${WG_POST_DOWN}" \
+
+# Le container doit avoir une interface IPv6 joignable par le host.
+docker network connect "${IPV6_TRANS_NET}" "${CONTAINER}"
+
+# Connecting an extra network can drop the implicit docker_gwbridge endpoint
+# used as the IPv4 default route: restore it explicitly.
+docker network connect docker_gwbridge "${CONTAINER}" 2>/dev/null || true
+
+# --- Routage IPv6 sur le host ------------------------------------------------
+# Le host doit connaître le sous-réseau du tunnel pour renvoyer les réponses,
+# et masquerader l'ULA du tunnel vers la vraie IPv6 publique du VPS.
+sysctl -w net.ipv6.conf.all.forwarding=1
+ip6tables -t nat -C POSTROUTING -s "${IPV6_TUNNEL_SUBNET}" -o eth0 -j MASQUERADE 2>/dev/null || \
+    ip6tables -t nat -A POSTROUTING -s "${IPV6_TUNNEL_SUBNET}" -o eth0 -j MASQUERADE
+
+CONTAINER_V6=''
+for _ in $(seq 1 15); do
+    CONTAINER_V6=$(docker inspect "${CONTAINER}" \
+        --format "{{index (index .NetworkSettings.Networks \"${IPV6_TRANS_NET}\") \"GlobalIPv6Address\"}}" 2>/dev/null || true)
+    [ -n "${CONTAINER_V6}" ] && [ "${CONTAINER_V6}" != '<no value>' ] && break
+    sleep 1
+done
+
+if [ -z "${CONTAINER_V6}" ] || [ "${CONTAINER_V6}" = '<no value>' ]; then
+    echo "ERROR: unable to get IPv6 address of ${CONTAINER} on ${IPV6_TRANS_NET}" >&2
+    exit 1
+fi
+
+BRIDGE="br-$(docker network inspect "${IPV6_TRANS_NET}" --format '{{.Id}}' | cut -c1-12)"
+ip -6 route replace "${IPV6_TUNNEL_SUBNET}" via "${CONTAINER_V6}" dev "${BRIDGE}"
+
+echo "Amnezia dual-stack ready."
+echo "Tunnel IPv6: ${IPV6_TUNNEL_SUBNET} (server ::1, clients ::2...)"
+echo "Transport:   ${CONTAINER_V6} on ${BRIDGE}"
+echo "IMPORTANT: re-download the client configuration from the UI so it contains the IPv6 address."
+```
 
 ## Thanks
 

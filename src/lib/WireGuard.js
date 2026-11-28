@@ -18,6 +18,8 @@ import {
   WG_MTU,
   WG_DEFAULT_DNS,
   WG_DEFAULT_ADDRESS,
+  WG_IPV6_SUBNET,
+  WG_IPV6_DEFAULT_SUBNET,
   WG_PERSISTENT_KEEPALIVE,
   WG_ALLOWED_IPS,
   WG_PRE_UP,
@@ -45,12 +47,113 @@ import {
   I5,
 } from '../config.js';
 
+const IPV6_DISABLED_VALUES = new Set(['off', 'false', 'none', '0']);
+
+const ipv6AddressFor = (subnet, address4) => subnet.replace('::/64', `::${address4.split('.').pop()}`);
+
+const isLinkLocalIPv6 = (hexAddress) => /^fe[89ab]/i.test(hexAddress);
+
+// Uses /proc directly so detection does not depend on the `ip` binary.
+const findIPv6EgressDevice = async () => {
+  let routes;
+  let addresses;
+  try {
+    [routes, addresses] = await Promise.all([
+      fs.readFile('/proc/net/ipv6_route', 'utf8'),
+      fs.readFile('/proc/net/if_inet6', 'utf8'),
+    ]);
+  } catch {
+    return null;
+  }
+
+  const defaultRoute = routes
+    .split('\n')
+    .map((line) => line.trim().split(/\s+/))
+    .find((fields) => fields.length >= 2 && /^0{32}$/.test(fields[0]) && fields[1] === '00');
+  if (!defaultRoute) {
+    log('IPv6 auto-detection: no IPv6 default route.');
+    return null;
+  }
+
+  const dev = defaultRoute[defaultRoute.length - 1];
+  const hasUsableAddress = addresses
+    .split('\n')
+    .map((line) => line.trim().split(/\s+/))
+    .some((fields) => fields.length >= 2 && fields[fields.length - 1] === dev && !isLinkLocalIPv6(fields[0]));
+  if (!hasUsableAddress) {
+    log(`IPv6 auto-detection: no non-link-local address on ${dev}.`);
+    return null;
+  }
+
+  return dev;
+};
+
 export class WireGuard {
+  async __setupIPv6Nat(subnet, dev) {
+    const checkCmd = `ip6tables -t nat -C POSTROUTING -s ${subnet} -o ${dev} -j MASQUERADE`;
+    const addCmd = `ip6tables -t nat -A POSTROUTING -s ${subnet} -o ${dev} -j MASQUERADE`;
+
+    try {
+      await Util.exec(checkCmd, { log: false });
+      return true;
+    } catch {
+      // The rule is not present yet, add it below.
+    }
+
+    try {
+      await Util.exec(addCmd);
+      log(`IPv6 NAT enabled for ${subnet} on ${dev}.`);
+      return true;
+    } catch (err) {
+      process.emitWarning(`Could not add IPv6 NAT rule for ${subnet} on ${dev}: ${err.message}`);
+      return false;
+    }
+  }
+
+  async __resolveIPv6() {
+    if (!this.__ipv6Promise) {
+      this.__ipv6Promise = (async () => {
+        const setting = String(WG_IPV6_SUBNET || '').trim();
+        if (IPV6_DISABLED_VALUES.has(setting.toLowerCase())) {
+          log('IPv6 disabled by WG_IPV6_SUBNET.');
+          return null;
+        }
+
+        const subnet = setting === 'auto' ? WG_IPV6_DEFAULT_SUBNET : setting;
+        if (!subnet.endsWith('::/64') || /\s/.test(subnet)) {
+          process.emitWarning(`Invalid WG_IPV6_SUBNET="${setting}"; expected a /64 prefix. IPv6 disabled.`);
+          return null;
+        }
+
+        const dev = await findIPv6EgressDevice();
+        if (!dev) {
+          if (setting === 'auto') {
+            log('IPv6 auto-detection failed, keeping IPv4-only.');
+            return null;
+          }
+          process.emitWarning(`WG_IPV6_SUBNET=${subnet} but no IPv6 egress was detected; IPv6 may be blackholed.`);
+          return { subnet, dev: null };
+        }
+
+        const natReady = await this.__setupIPv6Nat(subnet, dev);
+        if (setting === 'auto' && !natReady) {
+          log('IPv6 auto-detection failed to install NAT66, keeping IPv4-only.');
+          return null;
+        }
+        return { subnet, dev };
+      })();
+    }
+    return this.__ipv6Promise;
+  }
+
   async __buildConfig() {
     this.__configPromise = Promise.resolve().then(async () => {
       if (!WG_HOST) {
         throw new Error('WG_HOST Environment Variable Not Set!');
       }
+
+      const ipv6 = await this.__resolveIPv6();
+      const ipv6Prefix = ipv6 ? ipv6.subnet.replace('::/64', '').toLowerCase() : null;
 
       log('Loading configuration...');
       let config;
@@ -102,6 +205,18 @@ export class WireGuard {
         log('Configuration generated.');
       }
 
+      // Fill in IPv6 addresses for configurations created before dual-stack support.
+      if (ipv6Prefix) {
+        if (!config.server.address6 || !config.server.address6.toLowerCase().startsWith(ipv6Prefix)) {
+          config.server.address6 = ipv6AddressFor(ipv6.subnet, config.server.address);
+        }
+        for (const client of Object.values(config.clients || {})) {
+          if (!client.address6 || !client.address6.toLowerCase().startsWith(ipv6Prefix)) {
+            client.address6 = ipv6AddressFor(ipv6.subnet, client.address);
+          }
+        }
+      }
+
       return config;
     });
 
@@ -149,7 +264,7 @@ export class WireGuard {
 # Server v${RELEASE}
 [Interface]
 PrivateKey = ${config.server.privateKey}
-Address = ${config.server.address}/24
+Address = ${config.server.address}/24${config.server.address6 ? `, ${config.server.address6}/64` : ''}
 ListenPort = ${WG_PORT}
 PreUp = ${WG_PRE_UP}
 PostUp = ${WG_POST_UP}
@@ -180,7 +295,7 @@ I5 = ${config.server.i5}
 # Client: ${client.name} (${clientId})
 [Peer]
 PublicKey = ${client.publicKey}
-${client.preSharedKey ? `PresharedKey = ${client.preSharedKey}\n` : ''}AllowedIPs = ${client.address}/32`;
+${client.preSharedKey ? `PresharedKey = ${client.preSharedKey}\n` : ''}AllowedIPs = ${client.address}/32${client.address6 ? `, ${client.address6}/128` : ''}`;
     }
 
     log('Config saving...');
@@ -269,11 +384,13 @@ ${client.preSharedKey ? `PresharedKey = ${client.preSharedKey}\n` : ''}AllowedIP
   async getClientConfiguration({ clientId }) {
     const config = await this.getConfig();
     const client = await this.getClient({ clientId });
+    // One Address per line: the combined form breaks some macOS WireGuard clients.
+    const addressLines = `Address = ${client.address}/32${client.address6 ? `\nAddress = ${client.address6}/64` : ''}`;
 
     return `
 [Interface]
 PrivateKey = ${client.privateKey ? `${client.privateKey}` : 'REPLACE_ME'}
-Address = ${client.address}/32
+${addressLines}
 ${WG_DEFAULT_DNS ? `DNS = ${WG_DEFAULT_DNS}\n` : ''}\
 ${WG_MTU ? `MTU = ${WG_MTU}\n` : ''}\
 Jc = ${config.server.jc}
@@ -314,6 +431,7 @@ Endpoint = ${WG_HOST}:${WG_CONFIG_PORT}`;
     }
 
     const config = await this.getConfig();
+    const ipv6 = await this.__resolveIPv6();
 
     let privateKey = await Util.exec('wg genkey');
     let publicKey;
@@ -356,6 +474,7 @@ Endpoint = ${WG_HOST}:${WG_CONFIG_PORT}`;
       id,
       name,
       address,
+      ...(ipv6 ? { address6: ipv6AddressFor(ipv6.subnet, address) } : {}),
       privateKey,
       publicKey,
       preSharedKey,
@@ -445,7 +564,12 @@ Endpoint = ${WG_HOST}:${WG_CONFIG_PORT}`;
       throw new ServerError(`Invalid Address: ${address}`, 400);
     }
 
+    const ipv6 = await this.__resolveIPv6();
+
     client.address = address;
+    if (ipv6) {
+      client.address6 = ipv6AddressFor(ipv6.subnet, address);
+    }
     client.updatedAt = new Date();
 
     await this.saveConfig();

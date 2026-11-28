@@ -78,19 +78,20 @@ const isPasswordValid = (password, hash) => {
   return false;
 };
 
-const isPublicApiPath = (pathname) => [
-  '/api/release',
-  '/api/health',
-  '/api/lang',
-  '/api/remember-me',
-  '/api/ui-traffic-stats',
-  '/api/ui-chart-type',
-  '/api/wg-enable-one-time-links',
-  '/api/ui-sort-clients',
-  '/api/wg-enable-expire-time',
-  '/api/ui-avatar-settings',
-  '/api/session',
-].includes(pathname);
+const isPublicApiPath = (pathname) =>
+  [
+    '/api/release',
+    '/api/health',
+    '/api/lang',
+    '/api/remember-me',
+    '/api/ui-traffic-stats',
+    '/api/ui-chart-type',
+    '/api/wg-enable-one-time-links',
+    '/api/ui-sort-clients',
+    '/api/wg-enable-expire-time',
+    '/api/ui-avatar-settings',
+    '/api/session',
+  ].includes(pathname);
 
 const cronJobEveryMinute = async () => {
   await WireGuard.cronJobEveryMinute();
@@ -544,6 +545,7 @@ export class Server {
         log(`WireGuard endpoint: ${WG_HOST}:${WG_PORT}`);
       }
       log(`Config path: ${WG_PATH}`);
+      log(`Interface: ${WG_INTERFACE}`);
       log(`Auth: ${requiresPassword ? 'enabled' : 'disabled'}`);
       log(`Prometheus: ${ENABLE_PROMETHEUS_METRICS === 'true' ? 'enabled' : 'disabled'}`);
     });

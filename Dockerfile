@@ -23,5 +23,8 @@ RUN chmod +x /usr/bin/awg /usr/bin/awg-quick && \
 
 ENV DEBUG=Server,WireGuard
 ENV NODE_ENV=production
+ENV AMNEZIA_WG_EASY_VERSION=""
 WORKDIR /app
-CMD ["/usr/bin/dumb-init", "npx", "-y", "@rylorin/amnezia-wg-easy"]
+HEALTHCHECK --interval=30s --timeout=5s --retries=3 --start-period=15s \
+  CMD ip link show "${WG_INTERFACE}" >/dev/null 2>&1 && wget -q --spider "http://127.0.0.1:${HTTP_PORT}/"
+CMD ["/bin/sh", "-c", "exec /usr/bin/dumb-init npx -y @rylorin/amnezia-wg-easy${AMNEZIA_WG_EASY_VERSION:+@$AMNEZIA_WG_EASY_VERSION}"]

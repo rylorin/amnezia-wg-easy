@@ -19,6 +19,10 @@ const WG_CONFIG_PORT = process.env.WG_CONFIG_PORT || process.env.WG_PORT || '844
 const WG_MTU = process.env.WG_MTU || null;
 const WG_PERSISTENT_KEEPALIVE = process.env.WG_PERSISTENT_KEEPALIVE || '0';
 const WG_DEFAULT_ADDRESS = process.env.WG_DEFAULT_ADDRESS || '10.8.0.x';
+// "auto" enables IPv6 in the tunnel only if the container has a usable IPv6 egress.
+// "off" forces IPv4-only. Any other value is used as the /64 tunnel prefix.
+const WG_IPV6_SUBNET = process.env.WG_IPV6_SUBNET || 'auto';
+const WG_IPV6_DEFAULT_SUBNET = 'fddd:2c4:2c4:2c4::/64';
 const WG_DEFAULT_DNS = typeof process.env.WG_DEFAULT_DNS === 'string' ? process.env.WG_DEFAULT_DNS : '1.1.1.1';
 const WG_ALLOWED_IPS = process.env.WG_ALLOWED_IPS || '0.0.0.0/0, ::/0';
 const WG_INTERFACE = process.env.WG_INTERFACE || 'wg0';
@@ -31,9 +35,13 @@ iptables -t nat -A POSTROUTING -s ${WG_DEFAULT_ADDRESS.replace('x', '0')}/24 -o 
 iptables -A INPUT -p udp -m udp --dport ${WG_PORT} -j ACCEPT;
 iptables -A FORWARD -i ${WG_INTERFACE} -j ACCEPT;
 iptables -A FORWARD -o ${WG_INTERFACE} -j ACCEPT;
+` +
+    `
+ip6tables -A FORWARD -i ${WG_INTERFACE} -j ACCEPT; 
+ip6tables -A FORWARD -o ${WG_INTERFACE} -j ACCEPT;
 `
-    .split('\n')
-    .join(' ');
+      .split('\n')
+      .join(' ');
 const WG_PRE_DOWN = process.env.WG_PRE_DOWN || '';
 const WG_POST_DOWN =
   process.env.WG_POST_DOWN ||
@@ -42,9 +50,13 @@ iptables -t nat -D POSTROUTING -s ${WG_DEFAULT_ADDRESS.replace('x', '0')}/24 -o 
 iptables -D INPUT -p udp -m udp --dport ${WG_PORT} -j ACCEPT;
 iptables -D FORWARD -i ${WG_INTERFACE} -j ACCEPT;
 iptables -D FORWARD -o ${WG_INTERFACE} -j ACCEPT;
+` +
+    `
+ip6tables -D FORWARD -i ${WG_INTERFACE} -j ACCEPT;
+ip6tables -D FORWARD -o ${WG_INTERFACE} -j ACCEPT;
 `
-    .split('\n')
-    .join(' ');
+      .split('\n')
+      .join(' ');
 
 const UI_TRAFFIC_STATS = process.env.UI_TRAFFIC_STATS || 'false';
 const UI_CHART_TYPE = process.env.UI_CHART_TYPE || 0;
@@ -94,6 +106,8 @@ export {
   WG_MTU,
   WG_PERSISTENT_KEEPALIVE,
   WG_DEFAULT_ADDRESS,
+  WG_IPV6_SUBNET,
+  WG_IPV6_DEFAULT_SUBNET,
   WG_DEFAULT_DNS,
   WG_ALLOWED_IPS,
   WG_INTERFACE,

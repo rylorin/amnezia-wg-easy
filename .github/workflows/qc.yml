@@ -3,11 +3,11 @@ name: Quality Check
 on:
   push:
     paths-ignore:
+      - '.github/workflows/npm-publish.yml'
+      - '.github/workflows/deploy-dockerhub.yml'
+      - '.github/workflows/deploy.yml'
       - 'README.md'
       - 'LICENSE'
-      - '.github/workflows/deploy-dockerhub.yml'
-      - '.github/workflows/npm-publish.yml'
-      - '.github/workflows/qc.yml'
 
 jobs:
   qc:
@@ -20,7 +20,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v6
         with:
-          node-version: 24
+          node-version: 22
 
       - name: Enable Corepack
         run: corepack enable
