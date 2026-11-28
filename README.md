@@ -10,6 +10,7 @@ A web admin interface for AmneziaWG — install the npm package on any OS to man
 You have found the easiest way to install & manage WireGuard on any Linux host!
 
 This image is based on `amneziavpn/amneziawg-go` and adds full AWG 2.0 obfuscation parameters (I1–I5, S3, S4) alongside the existing AWG 1.x fields (Jc, Jmin, Jmax, S1, S2, H1–H4).
+Now with IP v6 support.
 
 ## About this fork
 
@@ -234,9 +235,6 @@ set -e
 # set -x
 
 CONTAINER=amnezia-wg-easy
-HTTP_PORT=8080
-WG_INTERFACE=wg1
-WG_PORT=8443
 
 # IPv6 utilisé DANS le tunnel : serveur ::1, clients ::2, ::3, ...
 # On garde ::/0 côté client : tout l'IPv6 passe par le VPN.
@@ -266,12 +264,12 @@ docker run -d \
     --name "${CONTAINER}" \
     --cap-add NET_ADMIN \
     --cap-add SYS_MODULE \
-    -p 8443:8443/udp \
+    -p ${WG_PORT:-8443}:${WG_PORT:-8443}/udp \
     --network system_dmz_network \
     -v amnezia_data:/etc/amnezia/amneziawg \
-    -e "HTTP_PORT=${HTTP_PORT}" \
+    -e "HTTP_PORT=${HTTP_PORT:-8080}" \
     -e "WG_HOST=$(hostname --fqdn)" \
-    -e "WG_INTERFACE=${WG_INTERFACE}" \
+    -e "WG_INTERFACE=${WG_INTERFACE:-wg0}" \
     -e "WG_PATH=/etc/amnezia/amneziawg" \
     -e "WG_IPV6_SUBNET=${IPV6_TUNNEL_SUBNET}" \
     --device "/dev/net/tun:/dev/net/tun" \
@@ -279,12 +277,6 @@ docker run -d \
     --sysctl net.ipv6.conf.all.forwarding=1 \
     --sysctl net.ipv4.conf.all.src_valid_mark=1 \
     --restart unless-stopped \
-    --label "traefik.enable=true" \
-    --label "traefik.docker.network=system_dmz_network" \
-    --label "traefik.http.routers.amnezia.entrypoints=websecure" \
-    --label "traefik.http.routers.amnezia.tls.certresolver=letsencrypt" \
-    --label "traefik.http.routers.amnezia.middlewares=authelia@swarm" \
-    --label "traefik.http.services.amnezia.loadbalancer.server.port=8080" \
     rylorin/amnezia-wg-easy:latest
 
 # Le container doit avoir une interface IPv6 joignable par le host.
