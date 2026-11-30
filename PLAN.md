@@ -42,7 +42,7 @@ Transformer le projet en une base Node.js maintenable, indépendante du packagin
 
 ## Phase 5 - Stabilisation
 
-- [ ] Nettoyer les avertissements.
+- [x] Nettoyer les avertissements.
 - [ ] Documenter les choix structurants.
 - [ ] Fixer les règles d'évolution du projet.
 - [ ] Préparer les releases futures.

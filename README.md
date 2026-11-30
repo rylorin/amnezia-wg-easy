@@ -56,10 +56,20 @@ No installation is required, `npx` will download and install on the fly the late
 
 ### 🚀 Usage
 
-To start the admin interface from server the **system command line prompt** (not from the Node.js REPL) :
+To start the admin interface from the server's system command line prompt (not from the Node.js REPL) :
 
 1. Set your environement variables or use a `.env` file
 2. Run the following command: `npx "@rylorin/amnezia-wg-easy"`
+
+### 🔐 Generating a password hash
+
+If you want to protect the Web UI with a password, generate a bcrypt hash for the `PASSWORD_HASH` environment variable with:
+
+```bash
+npx --yes --package=@rylorin/amnezia-wg-easy -- wgpw
+```
+
+You can also pass a password directly (`npx --yes --package=@rylorin/amnezia-wg-easy -- wgpw YOUR_PASSWORD`) or compare a password against an existing hash (`npx --yes --package=@rylorin/amnezia-wg-easy -- wgpw YOUR_PASSWORD YOUR_HASH`).
 
 ## Full integrated Docker image
 
@@ -87,7 +97,7 @@ To automatically install & run wg-easy, simply run:
   --sysctl="net.ipv4.ip_forward=1" \
   --device=/dev/net/tun:/dev/net/tun \
   --restart unless-stopped \
-  @rylorin/amnezia-wg-easy:latest
+  rylorin/amnezia-wg-easy:latest
 ```
 
 > Replace `YOUR_SERVER_IP` with your public IP or hostname.  
@@ -120,7 +130,7 @@ Each instance needs a unique `WG_INTERFACE`, `WG_PORT`, `WG_CONFIG_PORT`, and `H
 ```yaml
 services:
   awg2-easy-a:
-    image: @rylorin/amnezia-wg-easy:latest
+    image: rylorin/amnezia-wg-easy:latest
     environment:
       - WG_HOST=YOUR_SERVER_IP
       - WG_INTERFACE=awg0
