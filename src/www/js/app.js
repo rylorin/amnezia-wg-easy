@@ -5,6 +5,19 @@
 
 'use strict';
 
+function compareVersions(a, b) {
+  const left = String(a).split('.').map((part) => parseInt(part, 10) || 0);
+  const right = String(b).split('.').map((part) => parseInt(part, 10) || 0);
+  const length = Math.max(left.length, right.length);
+
+  for (let i = 0; i < length; i += 1) {
+    const diff = (left[i] || 0) - (right[i] || 0);
+    if (diff !== 0) return diff;
+  }
+
+  return 0;
+}
+
 function bytes(bytes, decimals, kib, maxunit) {
   kib = kib || false;
   if (bytes === 0) return '0 B';
@@ -489,25 +502,17 @@ new Vue({
         i18n.locale = lang;
       }
 
-      const currentRelease = await this.api.getRelease();
-      const latestRelease = await fetch('https://wg-easy.github.io/wg-easy/changelog.json')
-        .then((res) => res.json())
-        .then((releases) => {
-          const releasesArray = Object.entries(releases).map(([version, changelog]) => ({
-            version: parseInt(version, 10),
-            changelog,
-          }));
-          releasesArray.sort((a, b) => {
-            return b.version - a.version;
-          });
+      const releaseInfo = await this.api.getRelease();
+      const currentVersion = releaseInfo.version;
+      const latestVersion = releaseInfo.latestVersion;
 
-          return releasesArray[0];
-        });
+      if (!latestVersion || compareVersions(latestVersion, currentVersion) <= 0) return;
 
-      if (currentRelease >= latestRelease.version) return;
-
-      this.currentRelease = currentRelease;
-      this.latestRelease = latestRelease;
+      this.currentRelease = currentVersion;
+      this.latestRelease = {
+        version: latestVersion,
+        changelog: '',
+      };
     }).catch((err) => console.error(err));
   },
   computed: {

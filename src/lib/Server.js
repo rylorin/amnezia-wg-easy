@@ -126,11 +126,32 @@ export class Server {
     router
       .get(
         '/api/release',
-        defineEventHandler(() => ({
-          version: RELEASE,
-          uptime: process.uptime(),
-          timestamp: Date.now(),
-        })),
+        defineEventHandler(async () => {
+          let latestVersion = null;
+
+          try {
+            const controller = new AbortController();
+            const timeout = setTimeout(() => controller.abort(), 3000);
+            const response = await fetch('https://registry.npmjs.org/@rylorin/amnezia-wg-easy/latest', {
+              signal: controller.signal,
+            });
+            clearTimeout(timeout);
+
+            if (response.ok) {
+              const data = await response.json();
+              latestVersion = typeof data?.version === 'string' ? data.version : null;
+            }
+          } catch {
+            latestVersion = null;
+          }
+
+          return {
+            version: RELEASE,
+            uptime: process.uptime(),
+            timestamp: Date.now(),
+            latestVersion,
+          };
+        }),
       )
 
       .get(
@@ -146,7 +167,7 @@ export class Server {
         '/api/lang',
         defineEventHandler((event) => {
           setHeader(event, 'Content-Type', 'application/json');
-          return 'en';
+          return JSON.stringify('en');
         }),
       )
 
