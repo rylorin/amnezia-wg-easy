@@ -1,9 +1,9 @@
-name: Build & Publish Latest
+name: Build & Publish (dev)
 
 on:
   workflow_dispatch:
   push:
-    branches:
+    branches-ignore:
       - master
     paths:
       - '.github/workflows/deploy.yml'
@@ -11,16 +11,13 @@ on:
 
 jobs:
   deploy:
-    name: Build & Deploy
-    if: false # Disabled: images are published to Docker Hub only
+    name: Build & Deploy (dev)
     runs-on: ubuntu-latest
     permissions:
       packages: write
       contents: read
     steps:
       - uses: actions/checkout@v6
-        with:
-          ref: master
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v3
@@ -36,11 +33,12 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Set environment variables
-        run: echo RELEASE=$(cat ./package.json | jq -r .version) >> $GITHUB_ENV
+        run: |
+          echo "BRANCH=$(echo "${GITHUB_REF_NAME}" | tr '[:upper:]' '[:lower:]' | tr '/' '-')" >> $GITHUB_ENV
 
       - name: Build & Publish Docker Image
         uses: docker/build-push-action@v6
         with:
           push: true
           platforms: linux/amd64,linux/arm64/v8
-          tags: ghcr.io/${{ github.repository }}:latest, ghcr.io/${{ github.repository }}:${{ env.RELEASE }}
+          tags: ghcr.io/${{ github.repository }}:${{ env.BRANCH }}

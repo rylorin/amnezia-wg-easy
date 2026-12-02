@@ -1,0 +1,60 @@
+name: Publish Package to npm (dev)
+
+on:
+  workflow_dispatch:
+  push:
+    branches-ignore:
+      - master
+    paths-ignore:
+      - '.github/workflows/deploy-dockerhub.yml'
+      - '.github/workflows/deploy.yml'
+      - '.github/workflows/npm-publish.yml'
+      - '.github/workflows/npm-publish-test.yml'
+      - '.github/workflows/qc.yml'
+      - 'README.md'
+      - 'LICENSE'
+      - 'Dockerfile'
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          registry-url: 'https://registry.npmjs.org'
+
+      - name: Enable Corepack
+        run: corepack enable
+
+      - name: Prepare Yarn
+        run: corepack prepare yarn@4.19.0 --activate
+
+      - name: Install dependencies
+        run: corepack yarn install --immutable
+
+      - name: Set test version
+        run: |
+          BASE=$(jq -r .version package.json)
+          BRANCH=$(echo "${GITHUB_REF_NAME}" | tr '[:upper:]' '[:lower:]' | tr '/' '-')
+          NEW_VERSION="${BASE}-${BRANCH}.${GITHUB_RUN_NUMBER}"
+          echo "Publishing ${NEW_VERSION}"
+          echo "BRANCH=${BRANCH}" >> $GITHUB_ENV
+          npm version --no-git-tag-version "${NEW_VERSION}"
+
+      - name: Build project
+        run: corepack yarn build
+
+      - name: Publish to npm (dev)
+        run: npm publish --tag "${BRANCH}"
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          BRANCH: ${{ env.BRANCH }}

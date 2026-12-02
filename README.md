@@ -9,8 +9,8 @@ A web admin interface for AmneziaWG — install the npm package on any OS to man
 
 You have found the easiest way to install & manage WireGuard on any Linux host!
 
-This image is based on `amneziavpn/amneziawg-go` and adds full AWG 2.0 obfuscation parameters (I1–I5, S3, S4) alongside the existing AWG 1.x fields (Jc, Jmin, Jmax, S1, S2, H1–H4).
-Now with IP v6 support.
+Powered by `amneziavpn/amneziawg-go`, with full AWG 2.0 obfuscation (I1–I5, S3, S4) on top of every AWG 1.x field (Jc, Jmin, Jmax, S1, S2, H1–H4).
+🚀 Now with IPv6 support!
 
 ## About this fork
 
@@ -21,7 +21,7 @@ This fork redistributes `amnezia-wg-easy` as a **Node.js module** and modernizes
 
 - **Simplified Dockerfile** — Based on `amneziavpn/amneziawg-go:latest`, using `npx @rylorin/amnezia-wg-easy` to run the application inside the container, always downloading the latest release.
 
-- **Updated dependencies** — Migrated from `h3` v1 to `h3` v2, plus updated packages (bcryptjs, qrcode, crc-32, debug, dotenv).
+- **Freshly modernized** — runs as a plain Node.js module, ships a leaner Docker image, and bundles the latest h3 v2 plus updated bcryptjs, qrcode, crc-32, debug and dotenv.
 
 <p align="center">
   <img src="https://github.com/rylorin/amnezia-wg-easy/blob/17aeebbe9c5486b2b3bb082dfc657478a157a3d2/assets/screenshot.png" width="802" />
@@ -73,15 +73,15 @@ You can also pass a password directly (`npx --yes --package=@rylorin/amnezia-wg-
 
 ## Full integrated Docker image
 
-### 📌 Prerequisites
+### 📌 Docker Prerequisites
 
 - A host with Docker installed to start the full integrated docker image
 
-### Installation
+### Docker Installation
 
 To automatically install & run wg-easy, simply run:
 
-```
+```bash
   docker run -d \
   --name=amnezia-wg-easy \
   -e WG_HOST=<🚨YOUR_SERVER_IP> \
@@ -107,6 +107,18 @@ To automatically install & run wg-easy, simply run:
 > `HTTP_PORT` (`8080/tcp`) is the **Web UI** — open it in your browser.  
 > `WG_PORT` (`8443/udp`) is the **VPN tunnel** — peers connect here.  
 > `WG_CONFIG_PORT` only needs to be set if a firewall/NAT translates the external UDP port before it reaches the container (e.g. external `51825` → internal `8443` → set `WG_CONFIG_PORT=51825`).
+
+### Test images (CI)
+
+Pushes to branches other than `master` publish a test image to the GitHub Container Registry, tagged with the normalized branch name:
+
+```text
+ghcr.io/rylorin/amnezia-wg-easy:<branch>
+```
+
+where `<branch>` is the branch name lowercased with `/` replaced by `-` (e.g. `feature/foo` → `feature-foo`). These images are for testing only; stable releases are published to Docker Hub on `master`.
+
+The same branches also publish a test npm package (`@rylorin/amnezia-wg-easy`) with a prerelease version and a dist-tag equal to the normalized branch name. To run a specific test version in the container, set `AMNEZIA_WG_EASY_VERSION` (e.g. `AMNEZIA_WG_EASY_VERSION=0.1.0-feature-foo.123`), or install via `npm install @rylorin/amnezia-wg-easy@<branch>`.
 
 ### Start
 
